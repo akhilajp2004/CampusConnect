@@ -644,6 +644,12 @@ textarea:focus-visible {
   box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.14);
 }
 
+.search-input::-webkit-search-cancel-button,
+.search-input::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
 .search-clear {
   position: absolute;
   right: 0.6rem;
@@ -1456,4 +1462,116 @@ textarea:focus-visible {
     bottom: 1rem;
     max-width: none;
   }
+}
+
+/* Supabase Connection, Loading & Error States */
+.status-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.85rem;
+  border-radius: var(--radius-md);
+  padding: 1rem 1.2rem;
+  margin-bottom: 1.25rem;
+}
+
+.status-banner-warning {
+  background: var(--purple-50);
+  border: 1px solid var(--purple-200);
+  color: var(--purple-900);
+}
+
+.status-banner-danger {
+  background: var(--rose-50);
+  border: 1px solid var(--rose-200);
+  color: var(--rose-700);
+}
+
+.status-banner-icon {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  margin-top: 0.1rem;
+}
+
+.status-banner-content {
+  flex: 1;
+}
+
+.status-banner-title {
+  margin: 0;
+  font-size: 0.94rem;
+  font-weight: 700;
+}
+
+.status-banner-text {
+  margin: 0.2rem 0 0;
+  font-size: 0.87rem;
+}
+
+.loading-state {
+  text-align: center;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 3rem 1.5rem;
+}
+
+.spinner {
+  display: inline-block;
+  width: 32px;
+  height: 32px;
+  border-radius: 9999px;
+  border: 3px solid var(--purple-100);
+  border-top-color: var(--purple-600);
+  animation: cc-spin 0.75s linear infinite;
+}
+
+@keyframes cc-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.loading-text {
+  margin: 0.9rem 0 0;
+  font-size: 0.92rem;
+  color: var(--text-muted);
+}
+
+.empty-icon-wrap-danger {
+  background: var(--rose-50);
+  color: var(--rose-700);
+}
+
+.modal-error-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  background: var(--rose-50);
+  border: 1px solid var(--rose-200);
+  color: var(--rose-700);
+  border-radius: var(--radius-sm);
+  padding: 0.65rem 0.8rem;
+  font-size: 0.84rem;
+  margin-bottom: 1rem;
+}
+
+.modal-error-banner-spaced {
+  margin-top: 0.9rem;
+  margin-bottom: 0;
+}
+
+.toast-error {
+  background: #991b1b;
+}
+
+.toast-icon-error {
+  color: #fecaca;
+}
+
+.btn:disabled,
+.icon-btn:disabled,
+.form-control:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
 }

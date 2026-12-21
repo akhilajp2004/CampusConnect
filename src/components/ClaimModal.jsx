@@ -1,8 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { validateClaimForm } from '../utils/storage.js';
-import { CloseIcon, MapPinIcon, TagIcon, CheckCircleIcon } from './Icons.jsx';
+import { CloseIcon, MapPinIcon, TagIcon, CheckCircleIcon, AlertCircleIcon } from './Icons.jsx';
 
-export default function ClaimModal({ item, onConfirm, onCancel }) {
+export default function ClaimModal({
+  item,
+  isSubmitting = false,
+  errorMessage = '',
+  onConfirm,
+  onCancel,
+}) {
   const [values, setValues] = useState({
     claimantName: '',
     claimantContact: '',
@@ -17,13 +23,13 @@ export default function ClaimModal({ item, onConfirm, onCancel }) {
   useEffect(() => {
     if (!item) return undefined;
     const handleKeyDown = (event) => {
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && !isSubmitting) {
         onCancel();
       }
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [item, onCancel]);
+  }, [item, isSubmitting, onCancel]);
 
   if (!item) return null;
 
@@ -37,6 +43,7 @@ export default function ClaimModal({ item, onConfirm, onCancel }) {
 
   const handleSubmit = (event) => {
     event.preventDefault();
+    if (isSubmitting) return;
     const validationErrors = validateClaimForm(values);
     if (Object.keys(validationErrors).length > 0) {
       setErrors(validationErrors);
@@ -54,7 +61,7 @@ export default function ClaimModal({ item, onConfirm, onCancel }) {
       className="modal-backdrop"
       role="presentation"
       onClick={(event) => {
-        if (event.target === event.currentTarget) {
+        if (event.target === event.currentTarget && !isSubmitting) {
           onCancel();
         }
       }}
@@ -78,6 +85,7 @@ export default function ClaimModal({ item, onConfirm, onCancel }) {
             type="button"
             className="icon-btn"
             onClick={onCancel}
+            disabled={isSubmitting}
             aria-label="Close claim dialog"
           >
             <CloseIcon className="icon-sm" />
@@ -104,6 +112,13 @@ export default function ClaimModal({ item, onConfirm, onCancel }) {
               Enter your name and campus email or student ID to record your claim for this item.
             </p>
 
+            {errorMessage && (
+              <div className="modal-error-banner" role="alert">
+                <AlertCircleIcon className="icon-xs" />
+                <span>{errorMessage}</span>
+              </div>
+            )}
+
             <div className="form-group">
               <label htmlFor="claimant-name" className="form-label">
                 Full Name <span className="required">*</span>
@@ -115,6 +130,7 @@ export default function ClaimModal({ item, onConfirm, onCancel }) {
                 placeholder="e.g., Priya Sharma"
                 value={values.claimantName}
                 onChange={handleChange('claimantName')}
+                disabled={isSubmitting}
                 autoFocus
                 aria-invalid={Boolean(errors.claimantName)}
                 aria-describedby={errors.claimantName ? 'claimant-name-error' : undefined}
@@ -134,9 +150,10 @@ export default function ClaimModal({ item, onConfirm, onCancel }) {
                 id="claimant-contact"
                 type="text"
                 className={`form-control ${errors.claimantContact ? 'is-invalid' : ''}`}
-                placeholder="e.g., priya.sharma@college.edu or STU-2024"
+                placeholder="e.g., priya@college.edu or STU-2024"
                 value={values.claimantContact}
                 onChange={handleChange('claimantContact')}
+                disabled={isSubmitting}
                 aria-invalid={Boolean(errors.claimantContact)}
                 aria-describedby={errors.claimantContact ? 'claimant-contact-error' : undefined}
               />
@@ -149,11 +166,16 @@ export default function ClaimModal({ item, onConfirm, onCancel }) {
           </div>
 
           <div className="modal-footer">
-            <button type="button" className="btn btn-secondary" onClick={onCancel}>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={onCancel}
+              disabled={isSubmitting}
+            >
               Cancel
             </button>
-            <button type="submit" className="btn btn-primary">
-              Confirm Claim
+            <button type="submit" className="btn btn-primary" disabled={isSubmitting}>
+              {isSubmitting ? 'Saving Claim...' : 'Confirm Claim'}
             </button>
           </div>
         </form>

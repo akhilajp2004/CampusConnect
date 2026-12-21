@@ -15,11 +15,15 @@ export default function ItemForm({ mode, onSubmitItem, onNavigate }) {
   const [values, setValues] = useState(EMPTY_FORM);
   const [errors, setErrors] = useState({});
   const [submittedItemName, setSubmittedItemName] = useState('');
+  const [submitError, setSubmitError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
     setValues(EMPTY_FORM);
     setErrors({});
     setSubmittedItemName('');
+    setSubmitError('');
+    setIsSubmitting(false);
   }, [mode]);
 
   const handleChange = (field) => (event) => {
@@ -31,37 +35,57 @@ export default function ItemForm({ mode, onSubmitItem, onNavigate }) {
     if (submittedItemName) {
       setSubmittedItemName('');
     }
+    if (submitError) {
+      setSubmitError('');
+    }
   };
 
   const handleReset = () => {
+    if (isSubmitting) return;
     setValues(EMPTY_FORM);
     setErrors({});
     setSubmittedItemName('');
+    setSubmitError('');
   };
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
+    if (isSubmitting) return;
+
     const validationErrors = validateItemForm(values);
 
     if (Object.keys(validationErrors).length > 0) {
       setErrors(validationErrors);
       setSubmittedItemName('');
+      setSubmitError('');
       return;
     }
 
     const trimmedName = values.name.trim();
-    const created = onSubmitItem({
-      type: mode,
-      name: trimmedName,
-      category: values.category.trim(),
-      description: values.description.trim(),
-      location: values.location.trim(),
-    });
+    setIsSubmitting(true);
+    setSubmitError('');
 
-    if (created) {
-      setValues(EMPTY_FORM);
-      setErrors({});
-      setSubmittedItemName(trimmedName);
+    try {
+      const created = await onSubmitItem({
+        type: mode,
+        name: trimmedName,
+        category: values.category.trim(),
+        description: values.description.trim(),
+        location: values.location.trim(),
+      });
+
+      if (created) {
+        setValues(EMPTY_FORM);
+        setErrors({});
+        setSubmittedItemName(created.name || trimmedName);
+      }
+    } catch (err) {
+      setSubmittedItemName('');
+      setSubmitError(
+        err.message || 'Unable to save your report to Supabase. Please try again.'
+      );
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -93,8 +117,8 @@ export default function ItemForm({ mode, onSubmitItem, onNavigate }) {
                 Report submitted successfully!
               </p>
               <p className="success-banner-text">
-                <strong>{submittedItemName}</strong> has been saved to CampusConnect and is now
-                visible in the portal.
+                <strong>{submittedItemName}</strong> has been saved to CampusConnect&rsquo;s
+                database and is now visible in the portal.
               </p>
               <div className="success-banner-actions">
                 <button
@@ -113,6 +137,16 @@ export default function ItemForm({ mode, onSubmitItem, onNavigate }) {
                   Report Another Item
                 </button>
               </div>
+            </div>
+          </div>
+        )}
+
+        {submitError && (
+          <div className="status-banner status-banner-danger" role="alert">
+            <AlertCircleIcon className="status-banner-icon" />
+            <div className="status-banner-content">
+              <p className="status-banner-title">Could not submit report</p>
+              <p className="status-banner-text">{submitError}</p>
             </div>
           </div>
         )}
@@ -136,6 +170,7 @@ export default function ItemForm({ mode, onSubmitItem, onNavigate }) {
                   value={values.name}
                   onChange={handleChange('name')}
                   maxLength={80}
+                  disabled={isSubmitting}
                   aria-invalid={Boolean(errors.name)}
                   aria-describedby={errors.name ? `${mode}-name-error` : undefined}
                 />
@@ -156,6 +191,7 @@ export default function ItemForm({ mode, onSubmitItem, onNavigate }) {
                   className={`form-control ${errors.category ? 'is-invalid' : ''}`}
                   value={values.category}
                   onChange={handleChange('category')}
+                  disabled={isSubmitting}
                   aria-invalid={Boolean(errors.category)}
                   aria-describedby={errors.category ? `${mode}-category-error` : undefined}
                 >
@@ -192,6 +228,7 @@ export default function ItemForm({ mode, onSubmitItem, onNavigate }) {
                 value={values.location}
                 onChange={handleChange('location')}
                 maxLength={120}
+                disabled={isSubmitting}
                 aria-invalid={Boolean(errors.location)}
                 aria-describedby={errors.location ? `${mode}-location-error` : `${mode}-location-hint`}
               />
@@ -231,6 +268,7 @@ export default function ItemForm({ mode, onSubmitItem, onNavigate }) {
                 value={values.description}
                 onChange={handleChange('description')}
                 maxLength={500}
+                disabled={isSubmitting}
                 aria-invalid={Boolean(errors.description)}
                 aria-describedby={errors.description ? `${mode}-description-error` : undefined}
               />
@@ -243,11 +281,16 @@ export default function ItemForm({ mode, onSubmitItem, onNavigate }) {
             </div>
 
             <div className="form-actions">
-              <button type="button" className="btn btn-secondary" onClick={handleReset}>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={handleReset}
+                disabled={isSubmitting}
+              >
                 Clear Form
               </button>
-              <button type="submit" className="btn btn-primary">
-                {submitLabel}
+              <button type="submit" className="btn btn-primary" disabled={isSubmitting}>
+                {isSubmitting ? 'Submitting...' : submitLabel}
               </button>
             </div>
           </form>

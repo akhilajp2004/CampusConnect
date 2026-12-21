@@ -6,19 +6,21 @@ export default function ConfirmModal({
   title,
   description,
   confirmLabel = 'Delete Item',
+  isSubmitting = false,
+  errorMessage = '',
   onConfirm,
   onCancel,
 }) {
   useEffect(() => {
     if (!isOpen) return undefined;
     const handleKeyDown = (event) => {
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && !isSubmitting) {
         onCancel();
       }
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onCancel]);
+  }, [isOpen, isSubmitting, onCancel]);
 
   if (!isOpen) return null;
 
@@ -27,7 +29,7 @@ export default function ConfirmModal({
       className="modal-backdrop"
       role="presentation"
       onClick={(event) => {
-        if (event.target === event.currentTarget) {
+        if (event.target === event.currentTarget && !isSubmitting) {
           onCancel();
         }
       }}
@@ -51,6 +53,7 @@ export default function ConfirmModal({
             type="button"
             className="icon-btn"
             onClick={onCancel}
+            disabled={isSubmitting}
             aria-label="Close modal"
           >
             <CloseIcon className="icon-sm" />
@@ -59,14 +62,30 @@ export default function ConfirmModal({
 
         <div className="modal-body">
           <p className="modal-description">{description}</p>
+          {errorMessage && (
+            <div className="modal-error-banner modal-error-banner-spaced" role="alert">
+              <AlertCircleIcon className="icon-xs" />
+              <span>{errorMessage}</span>
+            </div>
+          )}
         </div>
 
         <div className="modal-footer">
-          <button type="button" className="btn btn-secondary" onClick={onCancel}>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={onCancel}
+            disabled={isSubmitting}
+          >
             Cancel
           </button>
-          <button type="button" className="btn btn-danger" onClick={onConfirm}>
-            {confirmLabel}
+          <button
+            type="button"
+            className="btn btn-danger"
+            onClick={onConfirm}
+            disabled={isSubmitting}
+          >
+            {isSubmitting ? 'Removing...' : confirmLabel}
           </button>
         </div>
       </div>

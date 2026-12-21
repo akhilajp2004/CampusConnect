@@ -6,21 +6,96 @@ import ItemForm from './components/ItemForm.jsx';
 import ClaimModal from './components/ClaimModal.jsx';
 import ConfirmModal from './components/ConfirmModal.jsx';
 import Toast from './components/Toast.jsx';
-import { loadItems, saveItems, generateItemId } from './utils/storage.js';
+import { AlertCircleIcon } from './components/Icons.jsx';
+import {
+  isSupabaseConfigured,
+  getSupabaseConfigMessage,
+} from './lib/supabase.js';
+import {
+  fetchItems,
+  createItem,
+  claimItem,
+  deleteItem,
+  subscribeToItems,
+} from './services/itemsService.js';
 
 export default function App() {
-  const [items, setItems] = useState(() => loadItems());
+  const [items, setItems] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [activeView, setActiveView] = useState('home');
   const [searchQuery, setSearchQuery] = useState('');
   const [activeFilter, setActiveFilter] = useState('all');
   const [claimTarget, setClaimTarget] = useState(null);
+  const [claimError, setClaimError] = useState('');
+  const [isSavingClaim, setIsSavingClaim] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
-  const [toastMessage, setToastMessage] = useState('');
+  const [deleteError, setDeleteError] = useState('');
+  const [isDeletingItem, setIsDeletingItem] = useState(false);
+  const [toast, setToast] = useState({ message: '', variant: 'success' });
   const toastTimerRef = useRef(null);
 
+  const showToast = useCallback((message, variant = 'success') => {
+    if (toastTimerRef.current) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    setToast({ message, variant });
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast({ message: '', variant: 'success' });
+    }, 4500);
+  }, []);
+
+  const dismissToast = useCallback(() => {
+    if (toastTimerRef.current) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    setToast({ message: '', variant: 'success' });
+  }, []);
+
+  const loadItemsFromDatabase = useCallback(async () => {
+    if (!isSupabaseConfigured) {
+      setItems([]);
+      setLoadError(getSupabaseConfigMessage());
+      setIsLoading(false);
+      return;
+    }
+
+    setIsLoading(true);
+    setLoadError('');
+    try {
+      const data = await fetchItems();
+      setItems(data);
+    } catch (err) {
+      setLoadError(err.message || 'Unable to connect to Supabase PostgreSQL.');
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
-    saveItems(items);
-  }, [items]);
+    loadItemsFromDatabase();
+  }, [loadItemsFromDatabase]);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured) return undefined;
+
+    return subscribeToItems({
+      onInsert: (newItem) => {
+        setItems((prev) => {
+          if (prev.some((item) => item.id === newItem.id)) return prev;
+          return [newItem, ...prev];
+        });
+      },
+      onUpdate: (updatedItem) => {
+        setItems((prev) =>
+          prev.map((item) => (item.id === updatedItem.id ? updatedItem : item))
+        );
+      },
+      onDelete: (deletedId) => {
+        setItems((prev) => prev.filter((item) => item.id !== deletedId));
+      },
+    });
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -28,23 +103,6 @@ export default function App() {
         window.clearTimeout(toastTimerRef.current);
       }
     };
-  }, []);
-
-  const showToast = useCallback((message) => {
-    if (toastTimerRef.current) {
-      window.clearTimeout(toastTimerRef.current);
-    }
-    setToastMessage(message);
-    toastTimerRef.current = window.setTimeout(() => {
-      setToastMessage('');
-    }, 4000);
-  }, []);
-
-  const dismissToast = useCallback(() => {
-    if (toastTimerRef.current) {
-      window.clearTimeout(toastTimerRef.current);
-    }
-    setToastMessage('');
   }, []);
 
   const handleNavigate = useCallback((view, filterOverride) => {
@@ -56,58 +114,82 @@ export default function App() {
   }, []);
 
   const handleCreateItem = useCallback(
-    (payload) => {
-      const newItem = {
-        id: generateItemId(),
-        type: payload.type,
-        name: payload.name,
-        category: payload.category,
-        description: payload.description,
-        location: payload.location,
-        status: payload.type,
-        createdAt: new Date().toISOString(),
-        claimedBy: null,
-        claimedContact: null,
-        claimedAt: null,
-      };
-
-      setItems((prev) => [newItem, ...prev]);
+    async (payload) => {
+      const created = await createItem(payload);
+      setItems((prev) => {
+        if (prev.some((item) => item.id === created.id)) return prev;
+        return [created, ...prev];
+      });
+      setLoadError('');
       showToast(
-        `${payload.type === 'lost' ? 'Lost' : 'Found'} item "${payload.name}" reported successfully.`
+        `${payload.type === 'lost' ? 'Lost' : 'Found'} item "${created.name}" saved to the database.`
       );
-      return newItem;
+      return created;
     },
     [showToast]
   );
+
+  const handleOpenClaim = useCallback((item) => {
+    setClaimError('');
+    setClaimTarget(item);
+  }, []);
+
+  const handleCloseClaim = useCallback(() => {
+    if (isSavingClaim) return;
+    setClaimError('');
+    setClaimTarget(null);
+  }, [isSavingClaim]);
 
   const handleConfirmClaim = useCallback(
-    (itemId, { claimantName, claimantContact }) => {
-      let claimedName = '';
-      setItems((prev) =>
-        prev.map((item) => {
-          if (item.id !== itemId) return item;
-          claimedName = item.name;
-          return {
-            ...item,
-            status: 'claimed',
-            claimedBy: claimantName,
-            claimedContact: claimantContact,
-            claimedAt: new Date().toISOString(),
-          };
-        })
-      );
-      setClaimTarget(null);
-      showToast(`"${claimedName || 'Item'}" marked as claimed by ${claimantName}.`);
+    async (itemId, { claimantName, claimantContact }) => {
+      setIsSavingClaim(true);
+      setClaimError('');
+      try {
+        const updated = await claimItem(itemId, { claimantName, claimantContact });
+        setItems((prev) =>
+          prev.map((item) => (item.id === updated.id ? updated : item))
+        );
+        setClaimTarget(null);
+        showToast(`"${updated.name}" marked as claimed by ${claimantName}.`);
+      } catch (err) {
+        const message = err.message || 'Unable to claim this item right now.';
+        setClaimError(message);
+        showToast(message, 'error');
+      } finally {
+        setIsSavingClaim(false);
+      }
     },
     [showToast]
   );
 
-  const handleConfirmDelete = useCallback(() => {
-    if (!deleteTarget) return;
-    const removedName = deleteTarget.name;
-    setItems((prev) => prev.filter((item) => item.id !== deleteTarget.id));
+  const handleOpenDelete = useCallback((item) => {
+    setDeleteError('');
+    setDeleteTarget(item);
+  }, []);
+
+  const handleCloseDelete = useCallback(() => {
+    if (isDeletingItem) return;
+    setDeleteError('');
     setDeleteTarget(null);
-    showToast(`"${removedName}" was removed from the portal.`);
+  }, [isDeletingItem]);
+
+  const handleConfirmDelete = useCallback(async () => {
+    if (!deleteTarget) return;
+    setIsDeletingItem(true);
+    setDeleteError('');
+    try {
+      const removedName = deleteTarget.name;
+      await deleteItem(deleteTarget.id);
+      setItems((prev) => prev.filter((item) => item.id !== deleteTarget.id));
+      setDeleteTarget(null);
+      showToast(`"${removedName}" was removed from the database.`);
+    } catch (err) {
+      const message = err.message || 'Unable to remove this item right now.';
+      setDeleteError(message);
+      showToast(message, 'error');
+    } finally {
+      setIsDeletingItem(false);
+    }
   }, [deleteTarget, showToast]);
 
   return (
@@ -120,24 +202,40 @@ export default function App() {
 
       <main className="main-content">
         <div className="container">
+          {!isSupabaseConfigured && (
+            <div className="status-banner status-banner-warning" role="alert">
+              <AlertCircleIcon className="status-banner-icon" />
+              <div className="status-banner-content">
+                <p className="status-banner-title">Supabase connection required</p>
+                <p className="status-banner-text">{getSupabaseConfigMessage()}</p>
+              </div>
+            </div>
+          )}
+
           {activeView === 'home' && (
             <Dashboard
               items={items}
+              isLoading={isLoading}
+              loadError={isSupabaseConfigured ? loadError : ''}
+              onRetry={loadItemsFromDatabase}
               onNavigate={handleNavigate}
-              onClaimClick={setClaimTarget}
-              onDeleteClick={setDeleteTarget}
+              onClaimClick={handleOpenClaim}
+              onDeleteClick={handleOpenDelete}
             />
           )}
 
           {activeView === 'browse' && (
             <ItemBrowser
               items={items}
+              isLoading={isLoading}
+              loadError={isSupabaseConfigured ? loadError : ''}
+              onRetry={loadItemsFromDatabase}
               searchQuery={searchQuery}
               activeFilter={activeFilter}
               onSearchChange={setSearchQuery}
               onFilterChange={setActiveFilter}
-              onClaimClick={setClaimTarget}
-              onDeleteClick={setDeleteTarget}
+              onClaimClick={handleOpenClaim}
+              onDeleteClick={handleOpenDelete}
               onNavigate={handleNavigate}
             />
           )}
@@ -166,15 +264,17 @@ export default function App() {
             <strong>CampusConnect</strong> &middot; Smart Campus Lost and Found Portal
           </div>
           <p className="footer-note">
-            All reports and claims are stored securely in your browser&rsquo;s LocalStorage.
+            All reports and claims are stored in Supabase PostgreSQL and synced in real time.
           </p>
         </div>
       </footer>
 
       <ClaimModal
         item={claimTarget}
+        isSubmitting={isSavingClaim}
+        errorMessage={claimError}
         onConfirm={handleConfirmClaim}
-        onCancel={() => setClaimTarget(null)}
+        onCancel={handleCloseClaim}
       />
 
       <ConfirmModal
@@ -186,11 +286,17 @@ export default function App() {
             : ''
         }
         confirmLabel="Remove Item"
+        isSubmitting={isDeletingItem}
+        errorMessage={deleteError}
         onConfirm={handleConfirmDelete}
-        onCancel={() => setDeleteTarget(null)}
+        onCancel={handleCloseDelete}
       />
 
-      <Toast message={toastMessage} onDismiss={dismissToast} />
+      <Toast
+        message={toast.message}
+        variant={toast.variant}
+        onDismiss={dismissToast}
+      />
     </div>
   );
 }

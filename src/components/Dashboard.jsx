@@ -10,7 +10,15 @@ import {
   ArrowRightIcon,
 } from './Icons.jsx';
 
-export default function Dashboard({ items, onNavigate, onClaimClick, onDeleteClick }) {
+export default function Dashboard({
+  items,
+  isLoading = false,
+  loadError = '',
+  onRetry,
+  onNavigate,
+  onClaimClick,
+  onDeleteClick,
+}) {
   const stats = useMemo(() => {
     let lost = 0;
     let found = 0;
@@ -140,7 +148,7 @@ export default function Dashboard({ items, onNavigate, onClaimClick, onDeleteCli
           <div>
             <h2 className="section-title">Recently Reported Items</h2>
             <p className="section-subtitle">
-              Latest lost and found submissions saved locally on your browser.
+              Latest lost and found submissions synced live from Supabase PostgreSQL.
             </p>
           </div>
           <button
@@ -153,7 +161,27 @@ export default function Dashboard({ items, onNavigate, onClaimClick, onDeleteCli
           </button>
         </div>
 
-        {recentItems.length > 0 ? (
+        {isLoading ? (
+          <div className="loading-state" role="status" aria-live="polite">
+            <span className="spinner" aria-hidden="true" />
+            <p className="loading-text">Loading reported items from Supabase...</p>
+          </div>
+        ) : loadError ? (
+          <div className="empty-state error-state" role="alert">
+            <div className="empty-icon-wrap empty-icon-wrap-danger">
+              <AlertCircleIcon className="empty-icon" />
+            </div>
+            <h3 className="empty-title">Unable to load items</h3>
+            <p className="empty-description">{loadError}</p>
+            {onRetry && (
+              <div className="empty-actions">
+                <button type="button" className="btn btn-primary" onClick={onRetry}>
+                  Retry Connection
+                </button>
+              </div>
+            )}
+          </div>
+        ) : recentItems.length > 0 ? (
           <div className="items-grid">
             {recentItems.map((item) => (
               <ItemCard

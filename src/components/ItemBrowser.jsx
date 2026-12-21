@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import ItemCard from './ItemCard.jsx';
-import { SearchIcon, CloseIcon, PackageIcon } from './Icons.jsx';
+import { SearchIcon, CloseIcon, PackageIcon, AlertCircleIcon } from './Icons.jsx';
 
 const FILTER_OPTIONS = [
   { id: 'all', label: 'All Items' },
@@ -11,6 +11,9 @@ const FILTER_OPTIONS = [
 
 export default function ItemBrowser({
   items,
+  isLoading = false,
+  loadError = '',
+  onRetry,
   searchQuery,
   activeFilter,
   onSearchChange,
@@ -157,7 +160,27 @@ export default function ItemBrowser({
         )}
       </div>
 
-      {filteredItems.length > 0 ? (
+      {isLoading ? (
+        <div className="loading-state" role="status" aria-live="polite">
+          <span className="spinner" aria-hidden="true" />
+          <p className="loading-text">Loading campus items from Supabase...</p>
+        </div>
+      ) : loadError ? (
+        <div className="empty-state error-state" role="alert">
+          <div className="empty-icon-wrap empty-icon-wrap-danger">
+            <AlertCircleIcon className="empty-icon" />
+          </div>
+          <h2 className="empty-title">Unable to load items</h2>
+          <p className="empty-description">{loadError}</p>
+          {onRetry && (
+            <div className="empty-actions">
+              <button type="button" className="btn btn-primary" onClick={onRetry}>
+                Retry Connection
+              </button>
+            </div>
+          )}
+        </div>
+      ) : filteredItems.length > 0 ? (
         <div className="items-grid">
           {filteredItems.map((item) => (
             <ItemCard
